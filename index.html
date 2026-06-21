@@ -208,9 +208,12 @@ button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
 <body>
 <div id="app">
 
-<header>
-  <h1>OpenAPI JSON → LLM Documentation</h1>
-  <p>Paste an OpenAPI spec, select the endpoints you need, and generate compact docs for LLM consumption.</p>
+<header style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+  <div style="flex:1;">
+    <h1>OpenAPI JSON → LLM Documentation</h1>
+    <p>Paste an OpenAPI spec, select the endpoints you need, and generate compact docs for LLM consumption.</p>
+  </div>
+  <a href="about.html" style="color:var(--primary);text-decoration:none;font-size:0.85rem;white-space:nowrap;">About</a>
 </header>
 
 <section id="step-paste">
