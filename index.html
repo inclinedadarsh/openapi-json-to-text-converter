@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenAPI JSON → LLM Documentation</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --primary: #58a6ff;
+  --primary-hover: #79c0ff;
+  --success: #3fb950;
+  --danger: #f85149;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+}
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  padding: 24px 16px;
+  -webkit-font-smoothing: antialiased;
+}
+#app { max-width: 960px; margin: 0 auto; }
+
+header { margin-bottom: 32px; }
+header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+header p { color: var(--text-secondary); font-size: 0.9rem; margin-top: 4px; }
+
+section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 20px;
+}
+section h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+section h2 .step { 
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px; height: 24px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 50%;
+}
+
+textarea, input[type="text"] {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s;
+}
+textarea, input[type="text"] { background: #0d1117; color: var(--text); }
+textarea::placeholder, input::placeholder { color: #484f58; }
+textarea:focus, input[type="text"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(88,166,255,0.15); }
+textarea { resize: vertical; min-height: 120px; }
+
+#input-json { min-height: 200px; }
+
+button {
+  font-family: var(--font);
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #21262d;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.12s;
+  white-space: nowrap;
+}
+button:hover { background: #30363d; border-color: #8b949e; }
+button:active { transform: scale(0.98); }
+button.primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+button.primary:hover { background: var(--primary-hover); }
+button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.toolbar input { flex: 1; min-width: 160px; }
+.toolbar .count { font-size: 0.8rem; color: var(--text-secondary); margin-left: auto; }
+
+#route-list {
+  max-height: 400px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.route-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  border-bottom: 1px solid #21262d;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.route-item:last-child { border-bottom: none; }
+.route-item:hover { background: #1c2128; }
+.route-item input[type="checkbox"] {
+  width: 16px; height: 16px;
+  cursor: pointer;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.method-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  min-width: 48px;
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+.method-GET    { background: #0a4429; color: #7ee787; }
+.method-POST   { background: #0a3060; color: #79c0ff; }
+.method-PUT    { background: #3d2900; color: #eac54f; }
+.method-DELETE { background: #490a0a; color: #ff7b72; }
+.method-PATCH  { background: #2a0a3d; color: #d2a8ff; }
+.method-OPTIONS{ background: #21262d; color: #8b949e; }
+.method-HEAD   { background: #21262d; color: #8b949e; }
+
+.route-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-summary {
+  font-family: var(--font);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 280px;
+  flex-shrink: 1;
+}
+
+.status {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  display: none;
+}
+.status.error { display: block; background: #2d0a0a; color: #ff7b72; border: 1px solid #490a0a; }
+.status.info { display: block; background: #0a1a2d; color: #79c0ff; border: 1px solid #0a3060; }
+.status.success { display: block; background: #0a1d0a; color: #7ee787; border: 1px solid #0a4429; }
+
+#step-select { display: none; }
+#output-container { display: none; margin-top: 16px; }
+#output-text {
+  min-height: 400px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+#btn-copy { margin-top: 8px; }
+#btn-copy.copied { background: var(--success); color: #fff; border-color: var(--success); }
+#btn-generate { width: 100%; padding: 12px; font-size: 1rem; }
+
+@media (max-width: 600px) {
+  body { padding: 12px 8px; }
+  section { padding: 16px; }
+  .toolbar { flex-direction: column; }
+  .toolbar input { width: 100%; }
+  .toolbar .count { margin-left: 0; }
+  .route-summary { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+<header>
+  <h1>OpenAPI JSON → LLM Documentation</h1>
+  <p>Paste an OpenAPI spec, select the endpoints you need, and generate compact docs for LLM consumption.</p>
+</header>
+
+<section id="step-paste">
+  <h2><span class="step">1</span> Paste OpenAPI JSON</h2>
+  <textarea id="input-json" placeholder='Paste your openapi.json content here...&#10;&#10;Example:&#10;{&#10;  "openapi": "3.0.3",&#10;  "info": { ... },&#10;  "paths": { ... },&#10;  "components": { "schemas": { ... } }&#10;}'></textarea>
+  <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center;">
+    <button id="btn-load" class="primary">Load OpenAPI</button>
+    <span style="font-size:0.8rem;color:var(--text-secondary);">Paste the full contents of your openapi.json file and click Load.</span>
+  </div>
+  <div id="status" class="status"></div>
+</section>
+
+<section id="step-select">
+  <h2><span class="step">2</span> Select Routes</h2>
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="Search routes by method, path, or summary…">
+    <button id="btn-select-all">Select All</button>
+    <button id="btn-deselect-all">Deselect All</button>
+    <span class="count" id="route-count"></span>
+  </div>
+  <div id="route-list"></div>
+</section>
+
+<section id="step-output">
+  <button id="btn-generate" class="primary">Generate Documentation</button>
+  <div id="output-container">
+    <textarea id="output-text" readonly wrap="off"></textarea>
+    <button id="btn-copy">Copy Output</button>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ============================================================
+  // STATE
+  // ============================================================
+  let spec = null;
+  let allRoutes = [];
+  let selected = new Set();
+
+  // ============================================================
+  // DOM REFS
+  // ============================================================
+  const $ = id => document.getElementById(id);
+  const inputJson     = $('input-json');
+  const btnLoad       = $('btn-load');
+  const statusEl      = $('status');
+  const stepSelect    = $('step-select');
+  const routeList     = $('route-list');
+  const searchInput   = $('search');
+  const btnSelectAll  = $('btn-select-all');
+  const btnDeselectAll= $('btn-deselect-all');
+  const routeCount    = $('route-count');
+  const stepOutput    = $('step-output');
+  const btnGenerate   = $('btn-generate');
+  const outputText    = $('output-text');
+  const outputContainer = $('output-container');
+  const btnCopy       = $('btn-copy');
+
+  // ============================================================
+  // STATUS
+  // ============================================================
+  function showStatus(msg, type) {
+    statusEl.textContent = msg;
+    statusEl.className = 'status ' + type;
+  }
+  function clearStatus() {
+    statusEl.textContent = '';
+    statusEl.className = 'status';
+  }
+
+  // ============================================================
+  // CORE: Extract all $ref values from any object tree
+  // ============================================================
+  function collectRefs(obj, into) {
+    if (!obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) {
+      for (const v of obj) collectRefs(v, into);
+      return;
+    }
+    if (typeof obj.$ref === 'string' && obj.$ref.startsWith('#/components/schemas/')) {
+      into.push(obj.$ref);
+    }
+    for (const key of Object.keys(obj)) {
+      if (key === '$ref') continue;
+      const val = obj[key];
+      if (val && typeof val === 'object') collectRefs(val, into);
+    }
+  }
+
+  // ============================================================
+  // CORE: Parse & validate OpenAPI JSON
+  // ============================================================
+  function parseOpenAPI(jsonString) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonString);
+    } catch (e) {
+      throw new Error('Invalid JSON: ' + e.message);
+    }
+    if (!parsed.openapi && !parsed.swagger) {
+      throw new Error('Not an OpenAPI spec: missing "openapi" or "swagger" field at root.');
+    }
+    if (!parsed.paths || typeof parsed.paths !== 'object' || Object.keys(parsed.paths).length === 0) {
+      throw new Error('No paths found in the OpenAPI spec.');
+    }
+    return parsed;
+  }
+
+  // ============================================================
+  // CORE: Extract all routes from spec
+  // ============================================================
+  function extractRoutes(spec) {
+    const routes = [];
+    const methods = ['get', 'post', 'put', 'delete', 'patch', 'options', 'head', 'trace'];
+    for (const [path, pathItem] of Object.entries(spec.paths)) {
+      if (!pathItem || typeof pathItem !== 'object') continue;
+      for (const method of methods) {
+        const op = pathItem[method];
+        if (!op) continue;
+        routes.push({
+          method: method.toUpperCase(),
+          path: path,
+          summary: op.summary || '',
+          description: op.description || '',
+          operation: op,
+          key: method.toUpperCase() + ' ' + path,
+          pathItem: pathItem,
+        });
+      }
+    }
+    routes.sort((a, b) => {
+      if (a.path < b.path) return -1;
+      if (a.path > b.path) return 1;
+      const order = ['GET','POST','PUT','DELETE','PATCH','OPTIONS','HEAD','TRACE'];
+      return order.indexOf(a.method) - order.indexOf(b.method);
+    });
+    return routes;
+  }
+
+  // ============================================================
+  // CORE: Collect all schemas required by selected routes
+  // ============================================================
+  function collectRequiredSchemas(spec, selectedKeys) {
+    const schemas = (spec.components && spec.components.schemas) || spec.definitions || {};
+    const required = new Set();
+    const queue = [];
+
+    for (const key of selectedKeys) {
+      const route = allRoutes.find(r => r.key === key);
+      if (!route) continue;
+      const op = route.operation;
+
+      // Path-level parameters
+      if (route.pathItem.parameters) {
+        for (const p of route.pathItem.parameters) {
+          if (p.schema) collectRefs(p.schema, queue);
+        }
+      }
+      // Operation-level parameters
+      if (op.parameters) {
+        for (const p of op.parameters) {
+          if (p.schema) collectRefs(p.schema, queue);
+        }
+      }
+      // Request body
+      if (op.requestBody) collectRefs(op.requestBody, queue);
+      // Responses
+      if (op.responses) {
+        for (const r of Object.values(op.responses)) {
+          if (r && typeof r === 'object') collectRefs(r, queue);
+        }
+      }
+    }
+
+    while (queue.length > 0) {
+      const ref = queue.shift();
+      const name = ref.replace('#/components/schemas/', '');
+      if (required.has(name)) continue;
+      required.add(name);
+      const schema = schemas[name];
+      if (schema) collectRefs(schema, queue);
+    }
+
+    return required;
+  }
+
+  // ============================================================
+  // CORE: Format an OpenAPI type to text
+  // ============================================================
+  function formatType(schema, schemas, visited) {
+    if (!schema || typeof schema !== 'object') return 'unknown';
+
+    if (schema.$ref) {
+      return schema.$ref.replace('#/components/schemas/', '');
+    }
+
+    if (schema.allOf && schema.allOf.length > 0) {
+      return schema.allOf.map(s => formatType(s, schemas, visited)).join(' & ');
+    }
+
+    if (schema.oneOf && schema.oneOf.length > 0) {
+      return schema.oneOf.map(s => formatType(s, schemas, visited)).join(' | ');
+    }
+
+    if (schema.anyOf && schema.anyOf.length > 0) {
+      return schema.anyOf.map(s => formatType(s, schemas, visited)).join(' | ');
+    }
+
+    // Array
+    if (schema.type === 'array' && schema.items) {
+      return 'list[' + formatType(schema.items, schemas, visited) + ']';
+    }
+
+    // Inline object with properties
+    if (schema.type === 'object' && schema.properties) {
+      const parts = [];
+      for (const [k, v] of Object.entries(schema.properties)) {
+        parts.push(k + ': ' + formatType(v, schemas, visited));
+      }
+      return '{ ' + parts.join(', ') + ' }';
+    }
+
+    // Enum
+    if (schema.enum) {
+      return schema.enum.map(e => "'" + e + "'").join(' | ');
+    }
+
+    // Primitive
+    let t = mapPrimitive(schema.type, schema.format);
+    if (schema.nullable) t += ' | None';
+    return t;
+  }
+
+  function mapPrimitive(type, format) {
+    if (format === 'uuid') return 'UUID';
+    if (format === 'date-time') return 'datetime';
+    if (format === 'date') return 'date';
+    if (format === 'email' || format === 'uri') return 'string';
+    const m = { string: 'string', integer: 'integer', number: 'number', boolean: 'boolean' };
+    return m[type] || type || 'unknown';
+  }
+
+  // ============================================================
+  // CORE: Get content schema from requestBody or response
+  // ============================================================
+  function getContentSchema(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    const content = obj.content;
+    if (!content || typeof content !== 'object') return null;
+    const ctype = content['application/json'] || content['*/*'];
+    if (!ctype || typeof ctype !== 'object') return null;
+    return ctype.schema || null;
+  }
+
+  function getSuccessResponse(responses) {
+    if (!responses || typeof responses !== 'object') return null;
+    const codes = Object.keys(responses).filter(c => /^2\d\d$/.test(c));
+    codes.sort();
+    if (codes.length === 0) {
+      const allCodes = Object.keys(responses);
+      allCodes.sort();
+      return allCodes.length > 0 ? { code: allCodes[0], response: responses[allCodes[0]] } : null;
+    }
+    return { code: codes[0], response: responses[codes[0]] };
+  }
+
+  // ============================================================
+  // CORE: Render a single schema definition
+  // ============================================================
+  function renderSchemaDef(name, spec, schemas, visited) {
+    const schema = schemas[name];
+    if (!schema) return '';
+
+    if (visited.has(name)) return '';
+    visited.add(name);
+
+    // Object with properties
+    if (schema.properties) {
+      let out = name + '\n{\n';
+      for (const [prop, ps] of Object.entries(schema.properties)) {
+        const typeStr = formatType(ps, schemas, visited);
+        out += '  ' + prop + ': ' + typeStr + '\n';
+      }
+      if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+        const t = formatType(schema.additionalProperties, schemas, visited);
+        out += '  [key: string]: ' + t + '\n';
+      }
+      out += '}\n';
+      return out;
+    }
+
+    // allOf — merge properties
+    if (schema.allOf) {
+      const merged = mergeAllOf(schema.allOf, spec, schemas, new Set());
+      if (merged.properties && Object.keys(merged.properties).length > 0) {
+        let out = name + '\n{\n';
+        for (const [prop, ps] of Object.entries(merged.properties)) {
+          const typeStr = formatType(ps, schemas, visited);
+          out += '  ' + prop + ': ' + typeStr + '\n';
+        }
+        out += '}\n';
+        return out;
+      }
+      // Fallback: show composition
+      const parts = schema.allOf.map(s => formatType(s, schemas, new Set()));
+      return name + ': ' + parts.join(' & ') + '\n';
+    }
+
+    // Enum
+    if (schema.enum) {
+      return name + ': ' + schema.enum.map(e => "'" + e + "'").join(' | ') + '\n';
+    }
+
+    // Type alias
+    return name + ': ' + formatType(schema, schemas, new Set()) + '\n';
+  }
+
+  // ============================================================
+  // CORE: Merge allOf items into a single property map
+  // ============================================================
+  function mergeAllOf(items, spec, schemas, visited) {
+    const merged = {};
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.$ref) {
+        const refName = item.$ref.replace('#/components/schemas/', '');
+        if (visited.has(refName)) continue;
+        visited.add(refName);
+        const refSchema = schemas[refName];
+        if (!refSchema) continue;
+        if (refSchema.properties) {
+          Object.assign(merged, refSchema.properties);
+        }
+        if (refSchema.allOf) {
+          const sub = mergeAllOf(refSchema.allOf, spec, schemas, visited);
+          Object.assign(merged, sub);
+        }
+      } else if (item.properties) {
+        Object.assign(merged, item.properties);
+      }
+    }
+    return { properties: merged };
+  }
+
+  // ============================================================
+  // CORE: Generate full output
+  // ============================================================
+  function generateOutput() {
+    if (!spec) return '';
+    const schemas = (spec.components && spec.components.schemas) || spec.definitions || {};
+    const selectedKeys = [...selected].filter(k => allRoutes.some(r => r.key === k));
+    if (selectedKeys.length === 0) return '';
+
+    const selectedRoutes = allRoutes.filter(r => selected.has(r.key));
+    const requiredSchemas = collectRequiredSchemas(spec, new Set(selectedKeys));
+
+    const lines = [];
+    lines.push('='.repeat(80));
+    lines.push('ENDPOINTS');
+    lines.push('-'.repeat(80));
+    lines.push('');
+
+    for (const route of selectedRoutes) {
+      const op = route.operation;
+      lines.push(route.method + ' ' + route.path);
+      if (route.summary) lines.push(route.summary);
+      if (route.description && route.description !== route.summary) lines.push(route.description);
+      lines.push('');
+
+      // Parameters
+      const allParams = [];
+      if (route.pathItem.parameters) allParams.push(...route.pathItem.parameters);
+      if (op.parameters) {
+        for (const p of op.parameters) {
+          if (!allParams.some(x => x.name === p.name && x.in === p.in)) allParams.push(p);
+        }
+      }
+      if (allParams.length > 0) {
+        lines.push('Parameters:');
+        for (const p of allParams) {
+          const typeStr = p.schema ? formatType(p.schema, schemas, new Set()) : 'unknown';
+          lines.push('  ' + p.name + ': ' + typeStr);
+        }
+        lines.push('');
+      }
+
+      // Request body
+      const reqSchema = getContentSchema(op.requestBody);
+      if (reqSchema) {
+        const required = op.requestBody.required ? '' : ' (optional)';
+        lines.push('Request Body' + required + ':');
+        lines.push('  ' + formatType(reqSchema, schemas, new Set()));
+        lines.push('');
+      }
+
+      // Success response
+      const success = getSuccessResponse(op.responses);
+      if (success && success.response) {
+        const respSchema = getContentSchema(success.response);
+        if (respSchema) {
+          lines.push('Response (' + success.code + '):');
+          lines.push('  ' + formatType(respSchema, schemas, new Set()));
+          lines.push('');
+        }
+      }
+    }
+
+    // Schemas section
+    if (requiredSchemas.size > 0) {
+      lines.push('='.repeat(80));
+      lines.push('SCHEMAS');
+      lines.push('-'.repeat(80));
+      lines.push('');
+
+      const schemaNames = [...requiredSchemas].sort();
+      const schemaVisited = new Set();
+      for (const name of schemaNames) {
+        const def = renderSchemaDef(name, spec, schemas, schemaVisited);
+        if (def) lines.push(def);
+        lines.push('');
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  // ============================================================
+  // UI: Render route list
+  // ============================================================
+  function renderRouteList() {
+    const filter = searchInput.value.toLowerCase().trim();
+    let filtered = allRoutes;
+    if (filter) {
+      filtered = allRoutes.filter(r =>
+        r.method.toLowerCase().includes(filter) ||
+        r.path.toLowerCase().includes(filter) ||
+        r.summary.toLowerCase().includes(filter) ||
+        r.description.toLowerCase().includes(filter)
+      );
+    }
+
+    if (filtered.length === 0) {
+      routeList.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-secondary);font-size:0.9rem;">No routes found' +
+        (filter ? ' matching "' + searchInput.value + '"' : '') + '.</div>';
+      routeCount.textContent = '0 / ' + allRoutes.length + ' selected';
+      return;
+    }
+
+    let html = '';
+    for (const r of filtered) {
+      const checked = selected.has(r.key) ? 'checked' : '';
+      const summary = r.summary ? '<span class="route-summary">' + escapeHtml(r.summary) + '</span>' : '';
+      html += '<label class="route-item" data-key="' + r.key + '">' +
+        '<input type="checkbox" ' + checked + '>' +
+        '<span class="method-badge method-' + r.method + '">' + r.method + '</span>' +
+        '<span class="route-path">' + escapeHtml(r.path) + '</span>' +
+        summary +
+      '</label>';
+    }
+    routeList.innerHTML = html;
+
+    // Attach click to labels
+    routeList.querySelectorAll('.route-item').forEach(el => {
+      const cb = el.querySelector('input[type="checkbox"]');
+      el.addEventListener('click', function(e) {
+        if (e.target === cb) return;
+        cb.checked = !cb.checked;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      cb.addEventListener('change', function() {
+        const key = el.dataset.key;
+        if (this.checked) selected.add(key);
+        else selected.delete(key);
+        updateCount();
+        updateGenerateButton();
+      });
+    });
+
+    updateCount();
+    updateGenerateButton();
+  }
+
+  function updateCount() {
+    const total = allRoutes.length;
+    const sel = selected.size;
+    routeCount.textContent = sel + ' / ' + total + ' selected';
+  }
+
+  function updateGenerateButton() {
+    btnGenerate.disabled = selected.size === 0;
+  }
+
+  function escapeHtml(s) {
+    if (!s) return '';
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ============================================================
+  // EVENT: Load OpenAPI
+  // ============================================================
+  btnLoad.addEventListener('click', function() {
+    const raw = inputJson.value.trim();
+    if (!raw) {
+      showStatus('Please paste an OpenAPI JSON document first.', 'error');
+      return;
+    }
+    try {
+      spec = parseOpenAPI(raw);
+    } catch (e) {
+      showStatus(e.message, 'error');
+      return;
+    }
+
+    allRoutes = extractRoutes(spec);
+    selected = new Set();
+
+    // Select all by default
+    for (const r of allRoutes) selected.add(r.key);
+
+    renderRouteList();
+    stepSelect.style.display = 'block';
+    stepOutput.style.display = 'block';
+    outputContainer.style.display = 'none';
+    showStatus('Loaded ' + allRoutes.length + ' route' + (allRoutes.length !== 1 ? 's' : '') + '. Select the ones you need below.', 'success');
+  });
+
+  // ============================================================
+  // EVENT: Search
+  // ============================================================
+  let searchTimer = null;
+  searchInput.addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderRouteList, 100);
+  });
+
+  // ============================================================
+  // EVENT: Select All / Deselect All
+  // ============================================================
+  btnSelectAll.addEventListener('click', function() {
+    const filter = searchInput.value.toLowerCase().trim();
+    for (const r of allRoutes) {
+      if (filter) {
+        const match = r.method.toLowerCase().includes(filter) ||
+          r.path.toLowerCase().includes(filter) ||
+          r.summary.toLowerCase().includes(filter) ||
+          r.description.toLowerCase().includes(filter);
+        if (!match) continue;
+      }
+      selected.add(r.key);
+    }
+    // Also update visible checkboxes
+    routeList.querySelectorAll('.route-item').forEach(el => {
+      const key = el.dataset.key;
+      if (selected.has(key)) {
+        el.querySelector('input[type="checkbox"]').checked = true;
+      }
+    });
+    updateCount();
+    updateGenerateButton();
+  });
+
+  btnDeselectAll.addEventListener('click', function() {
+    const filter = searchInput.value.toLowerCase().trim();
+    for (const r of allRoutes) {
+      if (filter) {
+        const match = r.method.toLowerCase().includes(filter) ||
+          r.path.toLowerCase().includes(filter) ||
+          r.summary.toLowerCase().includes(filter) ||
+          r.description.toLowerCase().includes(filter);
+        if (!match) continue;
+      }
+      selected.delete(r.key);
+    }
+    routeList.querySelectorAll('.route-item').forEach(el => {
+      const key = el.dataset.key;
+      if (!selected.has(key)) {
+        el.querySelector('input[type="checkbox"]').checked = false;
+      }
+    });
+    updateCount();
+    updateGenerateButton();
+  });
+
+  // ============================================================
+  // EVENT: Generate Documentation
+  // ============================================================
+  btnGenerate.addEventListener('click', function() {
+    if (selected.size === 0) {
+      showStatus('Please select at least one route.', 'error');
+      return;
+    }
+    const output = generateOutput();
+    if (!output) {
+      showStatus('No output generated. Try selecting different routes.', 'error');
+      return;
+    }
+    outputText.value = output;
+    outputContainer.style.display = 'block';
+    outputText.scrollTop = 0;
+    showStatus('Documentation generated! Copy it below.', 'success');
+  });
+
+  // ============================================================
+  // EVENT: Copy Output
+  // ============================================================
+  btnCopy.addEventListener('click', function() {
+    const text = outputText.value;
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        btnCopy.textContent = 'Copied!';
+        btnCopy.classList.add('copied');
+        setTimeout(() => {
+          btnCopy.textContent = 'Copy Output';
+          btnCopy.classList.remove('copied');
+        }, 2000);
+      }).catch(() => {
+        fallbackCopy(text);
+      });
+    } else {
+      fallbackCopy(text);
+    }
+  });
+
+  function fallbackCopy(text) {
+    outputText.select();
+    try {
+      document.execCommand('copy');
+      btnCopy.textContent = 'Copied!';
+      btnCopy.classList.add('copied');
+      setTimeout(() => {
+        btnCopy.textContent = 'Copy Output';
+        btnCopy.classList.remove('copied');
+      }, 2000);
+    } catch (e) {
+      showStatus('Failed to copy. Select the text manually and press Ctrl+C.', 'error');
+    }
+  }
+
+  // ============================================================
+  // INIT
+  // ============================================================
+  updateGenerateButton();
+})();
+</script>
+</body>
+</html>
